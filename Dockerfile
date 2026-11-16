@@ -7,7 +7,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # No runtime dependencies beyond the stdlib; dev tools are installed for the gate.
-RUN pip install --no-cache-dir pytest ruff mypy pytest-cov
+RUN pip install --no-cache-dir pytest ruff mypy pytest-cov pyyaml
 
 COPY pyproject.toml conftest.py ./
 COPY bot/ ./bot/

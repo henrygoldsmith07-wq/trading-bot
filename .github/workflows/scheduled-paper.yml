@@ -118,7 +118,15 @@ jobs:
           # the current manifest and carries a STALE snapshot of the tape, so
           # seed both explicitly rather than trusting the frozen tree.
           cp freeze.json "$FROZEN_TREE/freeze.json"
-          cp forward_log.jsonl "$FROZEN_TREE/forward_log.jsonl" 2>/dev/null || :
+          # Seed ONLY post-freeze rows into the frozen tree. The frozen code's
+          # run_step refuses a tape containing evidence dated on/before the
+          # freeze (a different experiment), so copying main's whole append-only
+          # tape aborts every real forward day. Main keeps its full tape; the
+          # merge step preserves those historical rows byte-for-byte.
+          python scripts/seed_forward_tape.py \
+            --freeze freeze.json \
+            --log forward_log.jsonl \
+            --out "$FROZEN_TREE/forward_log.jsonl"
 
       - name: Cache market data
         if: steps.pointer.outputs.commit != ''
@@ -180,7 +188,19 @@ jobs:
           else
             python -m bot forward --step --freeze-file freeze.json --log-file "$LOG_FILE"
           fi
-          python -m bot forward --report --freeze-file freeze.json --log-file "$LOG_FILE"
+
+      # ---- step 4a: the report is a nicety, never a reason to lose the day --
+      # It used to share a `set -e` shell with --step, so a report failure after
+      # a SUCCESSFUL forward day skipped staging and discarded the day. Same
+      # reasoning as the universe snapshot below: continue-on-error is load-
+      # bearing. The staged tape is what makes the day durable.
+      - name: Write the forward audit report
+        if: steps.pointer.outputs.commit != '' && steps.session.outputs.trading == 'true'
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}/frozen
+        env:
+          LOG_FILE: forward_log.jsonl
+        run: python -m bot forward --report --freeze-file freeze.json --log-file "$LOG_FILE"
 
       # ---- step 4b: record today's universe (point-in-time dataset) -------
       # Today's ranking recorded TODAY carries no survivorship bias. A year of
@@ -209,6 +229,10 @@ jobs:
           for f in forward_log.jsonl universe_log.jsonl cost_observations.jsonl; do
             if [ -f "$FROZEN_TREE/$f" ]; then cp "$FROZEN_TREE/$f" "$STAGING/$f"; fi
           done
+          # The audit report is written inside the frozen worktree, which is
+          # removed before the artifact upload. Copy it into staging now or
+          # the upload's relative `reports/` path finds nothing.
+          if [ -d "$FROZEN_TREE/reports" ]; then cp -R "$FROZEN_TREE/reports" "$STAGING/reports"; fi
           if [ ! -f "$STAGING/forward_log.jsonl" ]; then
             echo "::error::the forward step produced no forward_log.jsonl; refusing to stage an empty transfer"
             exit 1
@@ -285,7 +309,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: forward-state-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/staging/
-            reports/
+          path: ${{ runner.temp }}/staging/
           if-no-files-found: ignore

@@ -13,7 +13,6 @@ import pytest
 
 from api.summary import build_forward_summary
 from bot.experiments import (
-    ACCOUNTING_MODEL_ADDITIVE,
     ACCOUNTING_MODEL_EXACT,
     CURRENT_ACCOUNTING_MODEL,
     current_freeze_status,
@@ -138,22 +137,26 @@ class TestCommittedForwardTape:
 
 
 class TestExperimentVersioning:
-    """v1 is preserved and honestly labelled as superseded."""
+    """The committed freeze is named explicitly and never rewritten in place.
 
-    def test_committed_freeze_is_recognised_as_v1_and_superseded(self):
+    These checks used to pin the superseded v1 freeze (no stamps, 2026-09-06).
+    The 2026-10-11 re-freeze sealed v2; pinning v1 here made a clean checkout
+    red for a reason that had nothing to do with the behaviour under test.
+    """
+
+    def test_committed_freeze_is_recognised_as_current_v2(self):
         manifest = json.loads(open("freeze.json", encoding="utf-8").read())
         d = describe_freeze(manifest)
-        assert d["experiment_version"] == "v1"
-        assert d["accounting_model"] == ACCOUNTING_MODEL_ADDITIVE
-        assert d["methodologically_current"] is False
-        assert d["superseded_by"] == ACCOUNTING_MODEL_EXACT
-        assert d["supersede_reason"]
+        assert d["experiment_version"] == "v2"
+        assert d["accounting_model"] == ACCOUNTING_MODEL_EXACT
+        assert d["methodologically_current"] is True
+        assert d["superseded_by"] is None
 
     def test_committed_freeze_is_byte_untouched(self):
         manifest = json.loads(open("freeze.json", encoding="utf-8").read())
-        assert "accounting_model" not in manifest      # never rewritten in place
-        assert "experiment_version" not in manifest
-        assert manifest["frozen_at_date"] == "2026-09-06"
+        assert "accounting_model" in manifest          # never rewritten in place
+        assert "experiment_version" in manifest
+        assert manifest["frozen_at_date"] == "2026-10-11"
 
     def test_a_v2_manifest_is_current(self):
         d = describe_freeze({
@@ -289,12 +292,12 @@ class TestSupersessionReachesTheDashboard:
                     "methodologically_current", "superseded_by"):
             assert key in f, f"dashboard payload must declare {key}"
 
-    def test_committed_freeze_is_reported_as_superseded(self):
+    def test_committed_freeze_is_reported_as_current(self):
         f = build_forward_summary()
-        assert f["experiment_version"] == "v1"
-        assert f["accounting_model"] == "additive-legs-v1"
-        assert f["methodologically_current"] is False
-        assert f["superseded_by"] == "exact-wealth-v2"
+        assert f["experiment_version"] == "v2"
+        assert f["accounting_model"] == "exact-wealth-v2"
+        assert f["methodologically_current"] is True
+        assert f["superseded_by"] is None
 
 
 class TestTurnoverBasisAgreesWithCosts:

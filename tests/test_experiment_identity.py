@@ -142,15 +142,20 @@ def test_performance_without_an_experiment_grades_the_whole_tape() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_committed_freeze_is_the_v1_additive_accounting_experiment() -> None:
-    """The shipped freeze predates experiment stamping, so it is v1 by absence."""
-    from bot.experiments import ACCOUNTING_MODEL_ADDITIVE, infer_accounting_model
+def test_committed_freeze_is_the_v2_exact_wealth_experiment() -> None:
+    """The shipped freeze is the corrected exact-wealth-v2 experiment.
+
+    This test used to assert that the field was ABSENT (the v1 freeze predated
+    experiment stamping). The 2026-10-11 re-freeze sealed v2 explicitly; a test
+    that still expects v1 fails on every clean checkout for reasons unrelated
+    to the code under test.
+    """
+    from bot.experiments import ACCOUNTING_MODEL_EXACT, infer_accounting_model
 
     manifest = json.loads((ROOT / "freeze.json").read_text(encoding="utf-8"))
-    # absence of the field IS the evidence it was sealed by v1 code
-    assert "accounting_model" not in manifest
-    assert "experiment_version" not in manifest
-    assert infer_accounting_model(manifest) == ACCOUNTING_MODEL_ADDITIVE
+    assert manifest["accounting_model"] == ACCOUNTING_MODEL_EXACT
+    assert manifest["experiment_version"] == "v2"
+    assert infer_accounting_model(manifest) == ACCOUNTING_MODEL_EXACT
 
 
 def test_committed_v1_tape_carries_no_experiment_stamp() -> None:

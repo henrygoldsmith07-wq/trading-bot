@@ -185,6 +185,17 @@ def test_runner_context_is_never_used_at_workflow_level_env() -> None:
     )
 
 
+def test_gate_installs_every_test_only_dependency() -> None:
+    """This module imports yaml. The Docker gate and the README install line
+    used to list only pytest/ruff/mypy/cov, so a clean environment failed at
+    test collection -- the gate itself was unbuildable, not just red."""
+    root = WORKFLOW_DIR.parents[1]
+    docker = (root / "Dockerfile").read_text(encoding="utf-8").lower()
+    readme = (root / "README.md").read_text(encoding="utf-8").lower()
+    assert "pyyaml" in docker, "Dockerfile's test-gate pip install omits pyyaml"
+    assert "pyyaml" in readme, "README's test install instructions omit pyyaml"
+
+
 def test_scheduled_workflow_can_actually_reach_its_forward_step() -> None:
     """A schedule-only workflow must still be a *valid* file.
 

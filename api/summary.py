@@ -39,15 +39,78 @@ ENGINE_KWARGS: dict[str, Any] = dict(
 )
 
 
+# The evidence document is assembled from committed files only, yet building
+# it costs ~10s here and app() used to do it TWICE per request (once directly,
+# once from _canonical_overlay). A signature of those files makes a warm
+# serverless instance reuse the document while still noticing a new forward
+# day or an edited registration. No cross-request staleness: a Vercel deploy
+# is a fresh module, and the signature changes before the files do.
+_EVIDENCE_CACHE: dict[str, dict] = {}
+_EVIDENCE_INPUTS = (
+    "freeze.json",
+    "runs/canonical-v2/run.json",
+    "forward_log.jsonl",
+    "research_ledger.jsonl",
+    "universe_log.jsonl",
+    "cost_observations.jsonl",
+    "registration_events.jsonl",
+)
+
+
+def _evidence_signature(root: str) -> tuple:
+    """mtime+size of every file build_evidence reads. Stable when nothing changed."""
+    parts: list[tuple] = []
+    for rel in _EVIDENCE_INPUTS:
+        try:
+            st = os.stat(os.path.join(root, rel))
+            parts.append((rel, st.st_mtime_ns, st.st_size))
+        except OSError:
+            parts.append((rel, None, None))
+    try:
+        names = sorted(n for n in os.listdir(os.path.join(root, "registrations")) if n.endswith(".json"))
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            st = os.stat(os.path.join(root, "registrations", name))
+            parts.append(("registrations/" + name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            parts.append(("registrations/" + name, None, None))
+    return tuple(parts)
+
+
+def cached_evidence(root: str = ROOT) -> dict:
+    """Build the evidence document once per unchanged set of committed files."""
+    sig = _evidence_signature(root)
+    hit = _EVIDENCE_CACHE.get(root)
+    if hit is not None and hit["sig"] == sig:
+        return hit["value"]
+    from bot.reporting import build_evidence
+
+    value = build_evidence(root)
+    _EVIDENCE_CACHE[root] = {"sig": sig, "value": value}
+    return value
+
+
 class ForwardLogIntegrityError(ValueError):
     """Raised when the committed prospective evidence tape is not trustworthy."""
 
 
-def _load_forward_entries(log_path: str, frozen_date: str | None) -> list[dict]:
-    """Load the forward tape without silently discarding damaged evidence."""
+def _load_forward_entries(log_path: str, frozen_date: str | None) -> tuple[list[dict], int]:
+    """Load the forward tape, excluding evidence from before the freeze.
+
+    Main owns one append-only tape that also carries rows from superseded
+    experiments. Those rows are not forward evidence for the CURRENT freeze,
+    but they are real history and must stay in the file. Return them as a count
+    instead of rejecting the whole tape: the CLI's evidence check already
+    reports them as excluded, and `forward_performance` scopes by experiment
+    stamp. Rejecting here made the dashboard report an integrity failure for
+    a perfectly intact tape, hiding the real state (0 forward days yet).
+    """
     if not os.path.exists(log_path):
-        return []
+        return [], 0
     entries: list[dict] = []
+    pre_freeze_ignored = 0
     seen_dates: set[str] = set()
     previous_date: str | None = None
     with open(log_path, encoding="utf-8") as f:
@@ -74,9 +137,10 @@ def _load_forward_entries(log_path: str, frozen_date: str | None) -> list[dict]:
             if previous_date is not None and day <= previous_date:
                 raise ForwardLogIntegrityError("forward log dates are not strictly increasing")
             if frozen_date and day <= frozen_date:
-                raise ForwardLogIntegrityError(
-                    f"forward log contains non-forward evidence ({day} <= freeze date {frozen_date})"
-                )
+                # Earlier experiment's evidence: exclude, never present as
+                # forward evidence for this freeze. It stays in the file.
+                pre_freeze_ignored += 1
+                continue
 
             assets = entry.get("assets")
             if not isinstance(assets, dict) or not assets:
@@ -99,7 +163,7 @@ def _load_forward_entries(log_path: str, frozen_date: str | None) -> list[dict]:
             entries.append(entry)
             seen_dates.add(day)
             previous_date = day
-    return entries
+    return entries, pre_freeze_ignored
 
 
 def is_fully_observed(entry: dict) -> bool:
@@ -288,7 +352,7 @@ def build_forward_summary(
         "superseded_by": exp.get("superseded_by"),
     }
     try:
-        entries = _load_forward_entries(log_path, frozen_date)
+        entries, pre_freeze_ignored = _load_forward_entries(log_path, frozen_date)
     except ForwardLogIntegrityError as exc:
         return {
             "available": True,
@@ -300,6 +364,7 @@ def build_forward_summary(
             "evidence_verified": False,
             "evidence_reason": str(exc),
             "runtime_matches_freeze": runtime_matches,
+            "pre_freeze_rows_ignored": 0,
             "days_untouched": None,
             "parameter_changes": 0,
             "config_sha256": (manifest.get("config_sha256") or "")[:16],
@@ -318,11 +383,16 @@ def build_forward_summary(
             "evidence_verified": True,
             "evidence_reason": None,
             "runtime_matches_freeze": runtime_matches,
+            "pre_freeze_rows_ignored": pre_freeze_ignored,
             "days_untouched": None,
             "parameter_changes": 0,
             "config_sha256": (manifest.get("config_sha256") or "")[:16],
             **experiment,
-            "reason": "no forward days recorded yet",
+            "reason": (
+                f"no forward days recorded yet ({pre_freeze_ignored} row(s) from "
+                "earlier experiments excluded)"
+                if pre_freeze_ignored else "no forward days recorded yet"
+            ),
         }
 
     from bot.prospective import experiment_stamp, forward_performance
@@ -382,6 +452,7 @@ def build_forward_summary(
         "evidence_verified": True,
         "evidence_reason": None,
         "runtime_matches_freeze": runtime_matches,
+        "pre_freeze_rows_ignored": pre_freeze_ignored,
         **experiment,
         "days_untouched": days_untouched,
         # len(entries) is SCHEDULED days. days_full is what the evidence is
@@ -569,9 +640,8 @@ def _canonical_overlay(summary: dict) -> dict:
         if not os.path.exists(CANONICAL_RUN):
             return summary
         from bot.evidence_model import render_verdict_sentence
-        from bot.reporting import build_evidence
 
-        doc = build_evidence(ROOT)
+        doc = cached_evidence(ROOT)
     except Exception:
         return summary
 
@@ -681,17 +751,18 @@ async def app(scope, receive, send):
         # report render. The dashboard's state strip and timeline read it, so
         # no surface re-derives research meaning from raw tapes.
         try:
-            from bot.reporting import build_evidence
-
-            evidence = build_evidence(ROOT)
+            evidence = cached_evidence(ROOT)
         except Exception as e:
             evidence = {"error": f"{type(e).__name__}: {e}"}
         payload = {"verdict": verdict, "forward": forward, "research": research, "evidence": evidence,
                    "generated_at": datetime.now(UTC).isoformat(),
                    "disclaimer": "Paper trading only. Educational software. Not financial advice."}
         status, body = 200, json.dumps(payload).encode()
-    except Exception as e:  # surface a clean error to the dashboard
-        status, body = 502, json.dumps({"error": str(e)}).encode()
+    except Exception:  # never leak internal paths/messages to a public endpoint
+        # Research and forward blocks degrade individually above; reaching here
+        # means the payload itself could not be assembled. The dashboard already
+        # goes quiet on a non-200, so a generic reason is all a visitor needs.
+        status, body = 502, json.dumps({"error": "the evidence document could not be assembled"}).encode()
     headers = [
         [b"content-type", b"application/json"],
         [b"cache-control", b"no-store"],

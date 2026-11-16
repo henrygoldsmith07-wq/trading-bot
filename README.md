@@ -337,6 +337,7 @@ The original freeze sealed configuration only — `freeze.json` recorded the com
    ```
 4. **Frozen checkout in CI.** `.github/workflows/scheduled-paper.yml` reads the pointer from `freeze.json`, checks out `git_commit_at_freeze` (detached), runs `python -m bot verify-freeze` as a hard gate, trades one forward day on that code, then returns to main to append ONLY the log — data flows back; code never changes mid-experiment.
 5. **Session-date scheduling.** New frozen runners execute shortly after midnight UTC and explicitly account the prior fully-closed calendar session (`forward --as-of-date YYYY-MM-DD`). They also record weekend/holiday crypto returns while US-ETF sleeves remain flat and are explicitly marked `session_closed`, preserving a true daily return tape. The workflow keeps the legacy 21:45 UTC weekday schedule for older frozen commits that do not support that argument, so a workflow upgrade cannot silently change an experiment already in flight.
+6. **Post-freeze tape seeding.** `scripts/seed_forward_tape.py` copies only rows strictly after `frozen_at_date` into the frozen worktree. Main keeps the whole append-only tape including superseded experiments, but the frozen `run_step` refuses a tape containing pre-freeze evidence — copying the whole file aborts every real forward day. The audit report runs in a non-blocking step and is staged with the log before the worktree is removed, so a report failure or a later CI error cannot discard a computed day.
 
 **Experiment manifests are explicit.** `bot/experiment_manifest.py` gives every experiment one frozen identity — experiment id, version, primary rule, source commit, source/config fingerprints, candidate-pool identity, trial count, accounting model, execution model, universe method, benchmark, methodology version — and every forward observation and canonical record names its fingerprint. Combining evidence produced under different manifests raises `MixedExperimentError` and names the fields that disagree; nothing infers experiment identity from unrelated fields.
 
@@ -492,7 +493,7 @@ Dashboard hierarchy, in order: experiment state, current experiment identity, cl
 
 ### Dashboard rules (enforced by `tests/test_dashboard_copy.py`)
 
-The dashboard is a measurement instrument, not a funnel. Four rules are pinned by tests, because they are exactly the ones that erode:
+The dashboard is a measurement instrument, not a funnel. Five rules are pinned by tests, because they are exactly the ones that erode:
 
 | Rule | Why it is tested |
 |---|---|
@@ -589,7 +590,7 @@ Dockerfile       # containerized environment; default CMD runs the full gate
 ### Running tests
 
 ```bash
-pip install pytest ruff mypy pytest-cov
+pip install pytest ruff mypy pytest-cov pyyaml
 ruff check .        # lint
 mypy                # type check
 pytest --cov=bot    # tests + coverage gate (88% floor on library code)

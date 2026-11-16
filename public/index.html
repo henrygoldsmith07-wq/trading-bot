@@ -8,7 +8,7 @@
   :root {
     --bg: #0d1117; --panel: #161b22; --border: #30363d;
     --text: #e6edf3; --muted: #8b949e; --green: #3fb950; --red: #f85149; --blue: #58a6ff;
-    --accent: #d29922; --research-dim: #6e7681;
+    --accent: #d29922; --research-dim: #8b949e;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
@@ -16,6 +16,7 @@
   .wrap { max-width: 1080px; margin: 0 auto; }
   h1 { font-size: 21px; font-weight: 700; letter-spacing: .02em; }
   h1 .tag { font-size: 11px; background: rgba(63,185,80,.15); color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 2px 10px; vertical-align: middle; margin-left: 10px; }
+  h1 .h1-version { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .04em; margin-right: 6px; }
   .sub { color: var(--muted); margin: 6px 0 20px; max-width: 78ch; }
   a { color: var(--blue); text-decoration: none; border-bottom: 1px solid rgba(88,166,255,.35); }
   a:hover { border-bottom-color: var(--blue); }
@@ -88,10 +89,10 @@
   details.research-fold { opacity: .88; }
   details.research-fold > summary { cursor: pointer; list-style: none; }
   details.research-fold > summary::-webkit-details-marker { display: none; }
-  details.research-fold > summary h1 { display: inline-block; }
+  details.research-fold > summary .research-heading { display: inline-block; font-size: 21px; font-weight: 700; letter-spacing: .02em; }
   details.research-fold > summary .chev { color: var(--research-dim); margin-right: 8px; font-size: 13px; }
   details.research-fold[open] > summary .chev { transform: rotate(90deg); display: inline-block; }
-  .research-section h1, .research-section .card .label { color: var(--research-dim) !important; }
+  .research-section .research-heading, .research-section .card .label { color: var(--research-dim) !important; }
 
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
@@ -103,7 +104,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>TRADING BOT V1 — FROZEN FORWARD TEST <span class="tag">PAPER ONLY</span></h1>
+  <h1>TRADING BOT <span class="h1-version" id="h1-version"></span>— FROZEN FORWARD TEST <span class="tag">PAPER ONLY</span></h1>
   <p class="sub">The question this page answers is narrow: <b>is the rule that was frozen on paper still holding up?</b>
      It is not a performance page, and it is not here to show that the system beats anything.</p>
 
@@ -186,7 +187,7 @@
   <div class="panel" id="forward-curve-panel" hidden style="margin-top:18px;">
     <h2>Forward equity curve — growth of $1 since the freeze</h2>
     <p class="note" id="f-curve-note">Loading…</p>
-    <svg id="f-chart" viewBox="0 0 900 220" preserveAspectRatio="none"></svg>
+    <svg id="f-chart" viewBox="0 0 900 220" preserveAspectRatio="none" role="img" aria-label="Forward equity curve: no forward days plotted yet." data-desc="Forward equity curve"></svg>
   </div>
 
   <!-- ===================== RESEARCH: NOT FORWARD EVIDENCE ===================== -->
@@ -201,7 +202,7 @@
 
   <details class="research-fold" id="research-fold" open>
     <summary>
-      <span class="chev">▶</span><h1>HISTORICAL RESEARCH RESULTS <span class="tag">PRE-FREEZE</span></h1>
+      <span class="chev">▶</span><h2 class="research-heading">HISTORICAL RESEARCH RESULTS <span class="tag">PRE-FREEZE</span></h2>
     </summary>
     <div class="research-section">
       <p class="sub">Walk-forward out-of-sample track record under realistic frictions (next-open execution, 20bp round-trip).</p>
@@ -218,7 +219,7 @@
       <div class="panel">
         <h2>Research equity curve — growth of $1 (research window)</h2>
         <p class="note" id="curve-note">Loading from /api/summary…</p>
-        <svg id="chart" viewBox="0 0 900 260" preserveAspectRatio="none"></svg>
+        <svg id="chart" viewBox="0 0 900 260" preserveAspectRatio="none" role="img" aria-label="Research equity curve: no data plotted yet." data-desc="Research equity curve"></svg>
       </div>
 
       <div class="panel">
@@ -258,7 +259,17 @@ const SILENT = 0, QUIET = 1, FULL = 2;
 
 function drawCurve(svgId, points, stroke) {
   const svg = $(svgId);
-  if (!points || points.length < 2) { svg.innerHTML = ""; return; }
+  const desc = svg.getAttribute("data-desc") || "Equity curve";
+  if (!points || points.length < 2) {
+    svg.innerHTML = "";
+    svg.setAttribute("aria-label", desc + ": no data plotted yet.");
+    return;
+  }
+  // A screen reader gets the same endpoints the eye reads off the x-axis,
+  // rather than an unlabelled line. The label is refreshed on every draw so it
+  // cannot describe a previous payload after the data changes.
+  svg.setAttribute("aria-label", desc + " from " + points[0].t + " to " +
+    points[points.length - 1].t + ", start 1.00, end " + points[points.length - 1].v.toFixed(2) + ".");
   const W = 900, H = svg.getAttribute("viewBox").split(" ")[3] * 1, padL = 8, padB = 22, padT = 8;
   const vs = points.map(p => p.v);
   const vMin = Math.min(...vs, 1), vMax = Math.max(...vs, 1);
@@ -341,6 +352,17 @@ function renderIntegrity(f) {
   if (f.days_untouched != null) parts.push(f.days_untouched + " calendar days since freeze");
   if (f.runtime_matches_freeze === false) parts.push("viewer runtime differs from frozen code");
   el.innerHTML = parts.join(" \u00b7 ");
+}
+
+function renderExperimentVersion(ev) {
+  // The header used to hard-code "V1" while the evidence document graded the
+  // v2 freeze. A stale version in the title is a false statement about which
+  // experiment is running, so it comes from the same document as the verdict.
+  const el = $("h1-version");
+  const exp = ev && ev.experiment;
+  el.textContent = exp && exp.version && exp.experiment_id
+    ? String(exp.version).toUpperCase() + " " + exp.experiment_id + " "
+    : "";
 }
 
 function renderExperimentState(ev) {
@@ -573,6 +595,7 @@ async function load() {
     const a = assess(f, v);
     renderForward(f || {}, v);
     renderLiveness(f);
+    renderExperimentVersion(s.evidence);
     renderExperimentState(s.evidence);
     renderStatisticalCaveat(s.evidence);
     renderTimeline(s.evidence);

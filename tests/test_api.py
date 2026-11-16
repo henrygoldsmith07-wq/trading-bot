@@ -487,15 +487,21 @@ class TestForwardSummary:
         assert res["evidence_verified"] is False
         assert "repeats date" in res["evidence_reason"]
 
-    def test_pre_freeze_forward_entry_fails_closed(self, api, tmp_path):
+    def test_pre_freeze_forward_entry_is_excluded_not_rejected(self, api, tmp_path):
+        """A pre-freeze row is real history, not forward evidence for this
+        freeze. It must be excluded and counted, not read as a corrupt tape --
+        the committed v1 tape legitimately precedes the v2 freeze.
+        """
         fp = tmp_path / "freeze.json"
         _write_freeze(fp, frozen_date="2026-08-23")
         lp = tmp_path / "log.jsonl"
         _write_log(lp, days=1, first="2026-08-22")
 
         res = api.build_forward_summary(freeze_path=str(fp), log_path=str(lp))
-        assert res["evidence_verified"] is False
-        assert "non-forward evidence" in res["evidence_reason"]
+        assert res["evidence_verified"] is True
+        assert res["started"] is False
+        assert res["pre_freeze_rows_ignored"] == 1
+        assert "earlier experiments excluded" in res["reason"]
 
     def test_same_day_as_freeze_is_not_forward_evidence(self, api, tmp_path):
         fp = tmp_path / "freeze.json"
@@ -504,8 +510,9 @@ class TestForwardSummary:
         _write_log(lp, days=1, first="2026-08-23")
 
         res = api.build_forward_summary(freeze_path=str(fp), log_path=str(lp))
-        assert res["evidence_verified"] is False
-        assert "<= freeze date" in res["evidence_reason"]
+        assert res["evidence_verified"] is True
+        assert res["started"] is False
+        assert res["pre_freeze_rows_ignored"] == 1
 
     def test_impossible_forward_return_fails_closed(self, api, tmp_path):
         fp = tmp_path / "freeze.json"
@@ -708,6 +715,39 @@ class TestClassifyForwardDays:
 
     def test_empty_log(self, api):
         assert api.classify_forward_days([]) == {"full": 0, "partial": 0, "dark": 0, "closed": 0}
+
+
+def test_evidence_cache_reuses_until_committed_files_change(api, tmp_path):
+    """The evidence document costs seconds to build and app() needs it twice.
+    Reuse it while files are unchanged; notice an edited tape immediately."""
+    first = api.cached_evidence(str(tmp_path))
+    assert api.cached_evidence(str(tmp_path)) is first
+    (tmp_path / "freeze.json").write_text("{}", encoding="utf-8")
+    second = api.cached_evidence(str(tmp_path))
+    assert second is not first
+
+
+def test_asgi_error_does_not_leak_internal_details(monkeypatch, api):
+    """The endpoint is public. A raw exception string could expose server
+    paths or config internals, so the visitor gets a generic reason only."""
+    def boom():
+        raise RuntimeError("/srv/secret/path/and/more")
+
+    monkeypatch.setattr(api, "build_forward_summary", boom)
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(api.app({"type": "http", "method": "GET", "path": "/api/summary"}, receive, send))
+    start = [m for m in sent if m["type"] == "http.response.start"][0]
+    payload = json.loads([m for m in sent if m["type"] == "http.response.body"][0]["body"])
+    assert start["status"] == 502
+    assert "/srv/secret" not in payload["error"]
+    assert "secret" not in payload["error"]
 
 
 def test_asgi_payload_carries_verdict(monkeypatch, api):

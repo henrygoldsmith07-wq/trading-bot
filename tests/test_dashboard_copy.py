@@ -300,3 +300,63 @@ def test_broken_seal_silences_the_page(html):
 def test_research_section_is_folded_by_default_when_quiet(html):
     assert 'details class="research-fold"' in html
     assert 'research-fold").open = false' in html
+
+
+# ---------------------------------------------------------------------------
+# 8. identity and accessibility
+# ---------------------------------------------------------------------------
+
+def test_header_does_not_hard_code_a_superseded_experiment_version(html):
+    """The page graded the v2 freeze while its title still said V1. A stale
+    version in the header is a false statement about which rule is running."""
+    title = re.search(r"<h1>(.*?)</h1>", html, flags=re.DOTALL).group(1)
+    assert "V1" not in title
+    assert 'id="h1-version"' in title
+
+
+def test_header_version_is_rendered_from_the_evidence_document(html):
+    assert "function renderExperimentVersion(" in html
+    assert "exp.version" in html and "exp.experiment_id" in html
+    assert "renderExperimentVersion(s.evidence)" in html
+
+
+def _contrast(fg: str, bg: str) -> float:
+    """WCAG contrast ratio for two #rrggbb colours."""
+    def luminance(colour: str) -> float:
+        channels = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        channels = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+    a, b = luminance(fg), luminance(bg)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+
+
+def test_exactly_one_level_one_heading(html):
+    """A second <h1> inside the research <summary> gave assistive tech two
+    top-level headings. The research fold is a subsection, so it uses <h2>."""
+    assert len(re.findall(r"<h1[ >]", html)) == 1
+    assert "research-heading" in html
+    assert "<h2 class=\"research-heading\"" in html
+
+
+def test_research_text_meets_wcag_aa_contrast(html):
+    """The research section is dimmed, but dimmed text must still be legible.
+    The old research-dim (#6e7681) gave 3.77:1 on the panel background, below
+    the 4.5:1 AA floor for normal-size text."""
+    variables = dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})", html))
+    panel = variables["--panel"]
+    for name in ("--text", "--muted", "--research-dim"):
+        assert _contrast(variables[name], panel) >= 4.5, (
+            f"{name} ({variables[name]}) is below 4.5:1 on {panel}"
+        )
+
+
+@pytest.mark.parametrize("svg_id", ["f-chart", "chart"])
+def test_equity_curves_have_an_accessible_name(html, svg_id):
+    """An unlabelled SVG is opaque to a screen reader. The label is refreshed
+    on each draw so it always describes the data currently on screen."""
+    tag = re.search(r'<svg id="' + svg_id + r'"[^>]*>', html).group(0)
+    assert 'role="img"' in tag
+    assert 'aria-label=' in tag
+    assert 'data-desc=' in tag
+    assert 'setAttribute("aria-label"' in html
