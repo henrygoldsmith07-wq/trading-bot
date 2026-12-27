@@ -257,6 +257,51 @@ def test_transfer_lands_evidence_and_leaves_main_clean(repo: Path, staging: Path
     assert [e["date"] for e in read_jsonl(repo / FORWARD_LOG)] == ["2026-01-03", "2026-01-06"]
 
 
+def test_cli_runs_the_workflow_merge_command(repo: Path, staging: Path) -> None:
+    """The scheduled workflow's exact command must merge, not exit 2.
+
+    scheduled-paper.yml runs `python -m bot forward-evidence merge ...`, but
+    the CLI wrapper accepted only --staging with no `merge` positional, so
+    argparse rejected the command with exit code 2 before any evidence moved.
+    Every 00:30 UTC run failed at this step and the forward tape stalled.
+    """
+    import subprocess
+    import sys
+
+    _stage(staging, manifest=_manifest("aaaaaaa"), forward=[{"date": "2026-01-06"}])
+    root = Path(__file__).resolve().parents[1]
+    proc = subprocess.run(
+        [sys.executable, "-m", "bot", "forward-evidence", "merge", "--staging", str(staging), "--repo", str(repo)],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "forward rows added        : 1 (2026-01-06)" in proc.stdout
+    assert [e["date"] for e in read_jsonl(repo / FORWARD_LOG)] == ["2026-01-03", "2026-01-06"]
+
+
+def test_cli_keeps_the_flag_only_forms_and_verify_action(
+    repo: Path, staging: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    from bot import cli
+
+    _stage(staging, manifest=_manifest("aaaaaaa"), forward=[{"date": "2026-01-06"}])
+    monkeypatch.setattr(sys, "argv", ["bot", "forward-evidence", "--staging", str(staging), "--repo", str(repo)])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 0
+    assert [e["date"] for e in read_jsonl(repo / FORWARD_LOG)] == ["2026-01-03", "2026-01-06"]
+
+    monkeypatch.setattr(sys, "argv", ["bot", "forward-evidence", "verify", "--repo", str(repo)])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 0
+
+
 def test_transfer_never_overwrites_a_concurrent_main_update(repo: Path, staging: Path) -> None:
     """A commit landing on main during the run must survive the merge."""
     _stage(staging, manifest=_manifest("aaaaaaa"), forward=[{"date": "2026-01-06"}])

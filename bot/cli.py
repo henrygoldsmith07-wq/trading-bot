@@ -35,17 +35,7 @@ from .data import fetch_candles
 from .strategy import SmaCrossover
 
 
-def main():
-    # Windows consoles default to legacy codepages that cannot encode model
-    # output (arrows, approx signs); UTF-8 with replacement keeps prints alive
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8", errors="replace")
-            except (OSError, ValueError):
-                pass
-
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Paper trading bot")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -231,6 +221,13 @@ def main():
         "forward-evidence",
         help="Merge or verify forward evidence tapes (the scheduled paper run's evidence transfer)",
     )
+    fve.add_argument(
+        "action",
+        nargs="?",
+        choices=("merge", "verify"),
+        default=None,
+        help="optional explicit action; --staging implies merge and --verify implies verify",
+    )
     fve.add_argument("--staging", default=None, help="staged evidence directory produced by the frozen worktree")
     fve.add_argument("--repo", default=".", help="repository root (default: cwd)")
     fve.add_argument("--verify", action="store_true", help="validate the repository evidence tapes instead of merging")
@@ -289,7 +286,21 @@ def main():
     rgs.add_argument("--dir", default="registrations")
     rgs.add_argument("--log", default=None, help="registration event log (default registration_events.jsonl)")
 
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    # Windows consoles default to legacy codepages that cannot encode model
+    # output (arrows, approx signs); UTF-8 with replacement keeps prints alive
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+    args = build_parser().parse_args()
 
     if args.command == "backtest":
         candles = fetch_candles(args.symbol, args.interval, limit=500)
@@ -352,7 +363,7 @@ def main():
     elif args.command == "forward-evidence":
         from .forward_evidence import main as _fe_main
 
-        if args.verify:
+        if args.verify or args.action == "verify":
             raise SystemExit(_fe_main(["verify", "--repo", args.repo]))
         if not args.staging:
             print("::error::forward-evidence needs --staging (to merge) or --verify (to validate)")

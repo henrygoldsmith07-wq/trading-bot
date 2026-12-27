@@ -228,3 +228,36 @@ def test_scheduled_workflow_can_actually_reach_its_forward_step() -> None:
             assert var in step["env"], (
                 f"{step.get('name')} references ${var} but does not declare it"
             )
+
+
+def test_every_workflow_bot_command_parses_against_the_cli() -> None:
+    """A workflow command the CLI rejects fails at runtime with exit code 2.
+
+    `python -m bot forward-evidence merge ...` was pinned as a string by
+    test_forward_evidence, while bot/cli.py had no `merge` positional: every
+    scheduled run died in argparse before merging evidence. Parse each
+    `python -m bot ...` line in the workflows with the real parser so drift
+    between a workflow and the CLI fails here instead of in CI.
+    """
+    import shlex
+
+    from bot.cli import build_parser
+
+    parser = build_parser()
+    checked = 0
+    for path in WORKFLOWS:
+        doc = _load(path)
+        for job in (doc.get("jobs") or {}).values():
+            for step in job.get("steps") or []:
+                for raw in str(step.get("run", "")).splitlines():
+                    line = raw.strip()
+                    if not line.startswith("python -m bot ") or "--help" in line:
+                        continue
+                    cmd = (
+                        line.replace("'${{ steps.session.outputs.date }}'", "2026-01-01")
+                        .replace('"$LOG_FILE"', "forward_log.jsonl")
+                        .replace('"$STAGING"', "/tmp/staging")
+                    )
+                    parser.parse_args(shlex.split(cmd)[3:])
+                    checked += 1
+    assert checked >= 5, f"expected the workflow's bot commands to be checked, saw {checked}"
