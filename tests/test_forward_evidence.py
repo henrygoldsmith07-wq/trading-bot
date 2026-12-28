@@ -183,6 +183,31 @@ def test_rows_on_or_before_the_freeze_date_are_dropped() -> None:
     assert report.forward_pre_freeze_dropped == ["2026-01-01", "2026-01-02"]
 
 
+def test_merge_preserves_existing_forward_rows_byte_for_byte(tmp_path: Path) -> None:
+    """A merge only appends: rows already on main keep their exact bytes.
+
+    The committed tape is written by prospective.append_log (insertion key
+    order, no sort_keys). Re-serialising it on merge (sort_keys) rewrote all
+    11 committed rows on the first real merge, contradicting the workflow's
+    "preserves those historical rows byte-for-byte" contract.
+    """
+    r = tmp_path / "repo"
+    r.mkdir()
+    (r / "freeze.json").write_text(json.dumps(_manifest("aaaaaaa")), encoding="utf-8")
+    original = [
+        '{"ts": "2026-01-03T23:00:00+00:00", "date": "2026-01-03", "assets": {"BTCUSDT": {"weight": 0.5}}}',
+        '{"ts": "2026-01-04T23:00:00+00:00", "date": "2026-01-04", "assets": {"BTCUSDT": {"weight": 0.6}}}',
+    ]
+    (r / FORWARD_LOG).write_text("\n".join(original) + "\n", encoding="utf-8")
+    s = tmp_path / "staging"
+    s.mkdir()
+    _stage(s, manifest=_manifest("aaaaaaa"), forward=[{"date": "2026-01-06", "port_ret": 0.002}])
+    transfer_evidence(s, r)
+    after = (r / FORWARD_LOG).read_text(encoding="utf-8").splitlines()
+    assert after[:2] == original, "existing rows must not be rewritten"
+    assert after[2] == '{"date": "2026-01-06", "port_ret": 0.002}'
+
+
 def test_merge_is_idempotent() -> None:
     incoming = [{"date": "2026-02-02"}]
     once, r1 = merge_forward_entries([{"date": "2026-02-01"}], incoming)

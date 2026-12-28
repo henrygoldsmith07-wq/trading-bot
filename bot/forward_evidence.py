@@ -351,6 +351,27 @@ def _dump(entries: list[dict[str, Any]]) -> str:
     return "".join(json.dumps(e, sort_keys=True) + "\n" for e in entries)
 
 
+def _dump_preserving(existing_lines: list[str], merged: list[dict[str, Any]]) -> str:
+    """Serialise a merged forward tape while keeping committed rows verbatim.
+
+    A row already on main is the row of record, so its original line is reused
+    byte-for-byte and a merge only ever APPENDS bytes. Re-serialising every
+    row (sort_keys) rewrote all 11 committed rows' bytes on the first merge.
+    """
+    raw_by_date: dict[str, str] = {}
+    for line in existing_lines:
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        date = _entry_date(entry, kind="forward", where="existing forward log")
+        raw_by_date.setdefault(date, line)
+    out: list[str] = []
+    for entry in merged:
+        date = _entry_date(entry, kind="forward", where="merged forward log")
+        out.append(raw_by_date.get(date, json.dumps(entry, allow_nan=False)))
+    return "".join(line + "\n" for line in out)
+
+
 # ---------------------------------------------------------------------------
 # the transfer itself
 # ---------------------------------------------------------------------------
@@ -406,12 +427,14 @@ def transfer_evidence(
     staged_forward = staging / FORWARD_LOG
     if staged_forward.exists():
         incoming = read_jsonl(staged_forward)
-        existing = read_jsonl(repo / FORWARD_LOG)
+        existing_path = repo / FORWARD_LOG
+        existing_lines = existing_path.read_text(encoding="utf-8").splitlines() if existing_path.exists() else []
+        existing = read_jsonl(existing_path)
         merged, fwd = merge_forward_entries(existing, incoming, cutoff_date=cutoff)
         report.forward_added = fwd.forward_added
         report.forward_duplicate = fwd.forward_duplicate
         report.forward_pre_freeze_dropped = fwd.forward_pre_freeze_dropped
-        _atomic_write(repo / FORWARD_LOG, _dump(merged))
+        _atomic_write(repo / FORWARD_LOG, _dump_preserving(existing_lines, merged))
         report.written.append(FORWARD_LOG)
 
     staged_universe = staging / UNIVERSE_LOG
