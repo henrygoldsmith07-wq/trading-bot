@@ -6,107 +6,140 @@
 <title>Paper Trading Bot — is the frozen rule holding up?</title>
 <style>
   :root {
-    --bg: #0d1117; --panel: #161b22; --border: #30363d;
-    --text: #e6edf3; --muted: #8b949e; --green: #3fb950; --red: #f85149; --blue: #58a6ff;
-    --accent: #d29922; --research-dim: #8b949e;
+    --bg: #0a0f16; --bg-2: #0e151e;
+    --panel: #141c26; --panel-2: #1b2532;
+    --line: rgba(255,255,255,.08); --edge: rgba(255,255,255,.07);
+    --text: #e8edf4; --muted: #9aa7b6; --research-dim: #93a1b1;
+    --accent: #e9b44c; --accent-soft: rgba(233,180,76,.12);
+    --green: #63c48f; --red: #f0616d; --blue: #86a9d6;
+    --radius: 22px; --radius-s: 14px;
+    --shadow: 0 24px 50px -30px rgba(0,0,0,.95);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
-  body { background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; padding: 24px; }
-  .wrap { max-width: 1080px; margin: 0 auto; }
-  h1 { font-size: 21px; font-weight: 700; letter-spacing: .02em; }
-  h1 .tag { font-size: 11px; background: rgba(63,185,80,.15); color: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 2px 10px; vertical-align: middle; margin-left: 10px; }
-  h1 .h1-version { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .04em; margin-right: 6px; }
-  .sub { color: var(--muted); margin: 6px 0 20px; max-width: 78ch; }
-  a { color: var(--blue); text-decoration: none; border-bottom: 1px solid rgba(88,166,255,.35); }
-  a:hover { border-bottom-color: var(--blue); }
+  html { background: var(--bg); }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 520px at 12% -8%, rgba(233,180,76,.08), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(130,165,215,.05), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 22px 16px 44px;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(233,180,76,.4); }
+  a:hover { border-bottom-color: var(--accent); }
+
+  /* ---- masthead: a quiet label above the one big number ---- */
+  .masthead { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; letter-spacing: -.01em; }
+  h1 .h1-version { font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+  h1 .tag { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+  .sub { color: var(--muted); max-width: 62ch; }
 
   /* ---- the three evidence labels, and only these three ---- */
-  .pill { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .09em;
-          text-transform: uppercase; border-radius: 4px; padding: 2px 7px; vertical-align: middle; white-space: nowrap; }
-  .pill-forward  { background: rgba(210,153,34,.16); color: var(--accent); border: 1px solid var(--accent); }
-  .pill-oos      { background: rgba(88,166,255,.14); color: var(--blue);   border: 1px solid var(--blue); }
-  .pill-research { background: rgba(110,118,129,.20); color: #a3abb4;       border: 1px solid var(--research-dim); }
-  .legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin: 0 0 18px; }
-  .legend span { margin-right: 6px; }
+  .pill { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+  .pill-forward { background: var(--accent-soft); color: var(--accent); }
+  .pill-oos { background: rgba(134,169,214,.14); color: var(--blue); }
+  .pill-research { background: rgba(255,255,255,.06); color: var(--research-dim); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 18px; color: var(--muted); font-size: 12px; }
+  .legend > span { display: inline-flex; align-items: center; gap: 6px; }
 
-  /* ---- big red education banner: always on, never an error message ---- */
-  .edu { background: rgba(248,81,73,.10); border: 2px solid var(--red); border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; }
-  .edu h2 { color: var(--red); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px; }
+  /* ---- education banner: always on, red, never a dismissible afterthought ---- */
+  .edu { background: rgba(248,81,73,.07); border: 2px solid rgba(248,81,73,.55); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .edu h2 { color: #f3a3a9; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px; }
   .edu p { font-size: 13px; margin-bottom: 6px; }
-  .edu .dsr { background: rgba(248,81,73,.08); border-left: 3px solid var(--red); border-radius: 0 6px 6px 0;
-              padding: 9px 12px; margin-top: 10px; font-size: 13px; }
-  .edu .dsr b { color: var(--red); }
-  .edu .rec { font-size: 12px; color: var(--muted); margin-top: 9px; }
+  .edu .dsr { background: rgba(248,81,73,.06); border-radius: var(--radius-s); padding: 12px 14px; margin-top: 10px; font-size: 13px; }
+  .edu .dsr b { color: #ffb6bb; }
+  .edu .rec { font-size: 12px; color: var(--muted); margin-top: 8px; }
 
-  /* ---- hero: forward paper days + verdict ---- */
-  .hero { background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 20px; margin-bottom: 14px; }
-  .hero-top { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
-  .hero-block { flex: 1 1 260px; min-width: 240px; }
-  .hero-cap { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
-  .hero-number { font-size: 62px; font-weight: 700; line-height: 1.02; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-  .hero-number .unit { font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 8px; }
-  .hero-sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
-  .verdict-value { font-size: 27px; font-weight: 700; line-height: 1.15; }
+  /* ---- hero: one anchor — the forward day count, with a meter to the gate ---- */
+  .hero { position: relative; overflow: hidden; background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; box-shadow: var(--shadow), inset 0 1px 0 var(--edge); }
+  .hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(420px 200px at 8% 0%, rgba(233,180,76,.16), transparent 70%); }
+  .hero > * { position: relative; }
+  .hero-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .hero-block { min-width: 0; }
+  .hero-cap { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 10px; }
+  .hero-number { font-size: 96px; font-weight: 650; line-height: .92; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .hero-number .unit { font-size: 16px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 10px; }
+  .meter { height: 6px; max-width: 420px; border-radius: 999px; background: rgba(255,255,255,.07); margin: 16px 0 6px; overflow: hidden; }
+  .meter span { display: block; height: 100%; width: 0%; border-radius: 999px; background: var(--accent); transition: width .6s ease; }
+  .meter-cap { font-size: 12px; color: var(--muted); }
+  .hero-sub { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .verdict-value { font-size: 30px; font-weight: 600; line-height: 1.12; letter-spacing: -.01em; }
   .verdict-detail { color: var(--muted); font-size: 12px; margin-top: 6px; }
   .v-invalidated { color: var(--red); }
   .v-validated { color: var(--green); }
   .v-provisional { color: var(--accent); }
   .v-unknown { color: var(--muted); }
 
-  .integrity { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .integrity { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
   .integrity .ok { color: var(--green); }
   .integrity .bad { color: var(--red); }
-  /* A stalled tape is a diagnostic, not a market event: it must be visible
-     without competing with the day count it is explaining. */
-  .stall-note { border-left: 3px solid var(--accent); padding-left: 10px; border-top: 0; margin-top: 10px; }
-  .stall-note .head { color: var(--accent); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  /* A stalled tape is a diagnostic, not a market event: it sits below the
+     count it explains, in the accent tint, never on the number itself. */
+  .stall-note { border-top: 0; padding: 10px 12px; border-radius: var(--radius-s); background: var(--accent-soft); }
+  .stall-note .head { display: block; color: var(--accent); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
 
   /* ---- demoted forward detail: only when the evidence earns it ---- */
-  .section-head { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 10px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-  .tile { background: #0d1117; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-  .tile .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
-  .tile .value { font-size: 21px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .tile .note { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .section-head { color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; margin: 22px 0 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .tile, .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 14px; box-shadow: var(--shadow), inset 0 1px 0 var(--edge); }
+  .tile .label, .card .label { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .tile .value, .card .value { font-size: 24px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .tile .note, .card .note { color: var(--muted); font-size: 11px; margin-top: 3px; }
   .pos { color: var(--green); } .neg { color: var(--red); }
 
-  .quiet-note { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent);
-                border-radius: 0 8px 8px 0; padding: 12px 14px; font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+  .quiet-note { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 14px 16px; font-size: 13px; color: var(--muted); margin-bottom: 18px; box-shadow: var(--shadow); }
   .quiet-note b { color: var(--text); font-weight: 600; }
 
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; box-shadow: var(--shadow), inset 0 1px 0 var(--edge); }
   .panel h2 { font-size: 15px; margin-bottom: 10px; font-weight: 600; }
   .panel .note { color: var(--muted); font-size: 13px; }
   svg { width: 100%; height: 220px; display: block; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  tbody tr:last-child td { border-bottom: 0; }
 
   /* ---- research: below the line, dimmed, foldable ---- */
-  .divider { margin: 34px 0 16px; border-top: 2px dashed var(--research-dim); padding-top: 14px; }
+  .divider { margin: 30px 0 14px; border-top: 1px solid var(--line); padding-top: 16px; }
   .divider .why { color: var(--muted); font-size: 13px; margin-top: 8px; max-width: 70ch; }
-  details.research-fold { opacity: .88; }
-  details.research-fold > summary { cursor: pointer; list-style: none; }
+  details.research-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; padding: 6px 0; }
   details.research-fold > summary::-webkit-details-marker { display: none; }
-  details.research-fold > summary .research-heading { display: inline-block; font-size: 21px; font-weight: 700; letter-spacing: .02em; }
-  details.research-fold > summary .chev { color: var(--research-dim); margin-right: 8px; font-size: 13px; }
-  details.research-fold[open] > summary .chev { transform: rotate(90deg); display: inline-block; }
+  details.research-fold > summary .research-heading { display: inline-block; font-size: 21px; font-weight: 650; letter-spacing: -.01em; }
+  details.research-fold > summary .chev { color: var(--research-dim); font-size: 12px; transition: transform .2s ease; }
+  details.research-fold[open] > summary .chev { transform: rotate(90deg); }
   .research-section .research-heading, .research-section .card .label { color: var(--research-dim) !important; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 18px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; max-width: 80ch; }
 
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
-  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  .card .value { font-size: 22px; font-weight: 600; margin-top: 4px; }
-  .card .note { color: var(--muted); font-size: 11px; margin-top: 3px; }
-  footer { color: var(--muted); font-size: 12px; margin-top: 24px; border-top: 1px solid var(--border); padding-top: 12px; max-width: 80ch; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (max-width: 720px) {
+    .hero-top { grid-template-columns: 1fr; gap: 18px; }
+    .hero-number { font-size: 68px; }
+    .verdict-value { font-size: 26px; }
+    #timeline-table, #timeline-table tbody, #timeline-table tr, #timeline-table td, #timeline-table th { display: block; }
+    #timeline-table tr:first-child { display: none; }
+    #timeline-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    #timeline-table td { border: 0; padding: 0; }
+    #timeline-table td:nth-child(1) { font-weight: 600; }
+    #timeline-table td:nth-child(2) { grid-column: 1; color: var(--muted); font-size: 12px; }
+    #timeline-table td:nth-child(3) { grid-column: 2; text-align: right; color: var(--accent); font-size: 12px; }
+    #timeline-table td:nth-child(4), #timeline-table td:nth-child(5) { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+    #timeline-table td[colspan] { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>TRADING BOT <span class="h1-version" id="h1-version"></span>— FROZEN FORWARD TEST <span class="tag">PAPER ONLY</span></h1>
-  <p class="sub">The question this page answers is narrow: <b>is the rule that was frozen on paper still holding up?</b>
-     It is not a performance page, and it is not here to show that the system beats anything.</p>
+  <header class="masthead">
+    <h1>Frozen forward test <span class="h1-version" id="h1-version"></span><span class="tag">PAPER ONLY</span></h1>
+    <p class="sub">Does the rule frozen on paper still hold up? This page grades only that question.</p>
+  </header>
 
   <div class="legend">
     <span><span class="pill pill-forward">forward</span> produced after the freeze, by the frozen commit</span>
@@ -125,19 +158,20 @@
       <p><b>Before you read any number on this page, read this one.</b>
          <span id="dsr-body">Loading the selection-corrected statistic from the evidence document…</span>
          A backtest that was picked cannot be used as evidence that the pick was skilful.</p>
-      <p class="rec">Recommended reading — the only one on this page:
+      <p class="rec">Recommended reading:
          <a href="https://github.com/henrygoldsmith07-wq/trading-bot#statistical-validation-python--m-bot-validate"
-            target="_blank" rel="noopener">Deflated Sharpe caveat, "Statistical Validation" section of the README</a>.
-         Read it before treating any figure here as established.</p>
+            target="_blank" rel="noopener">Deflated Sharpe caveat, "Statistical Validation" section of the README</a>.</p>
     </div>
   </div>
 
   <!-- ===================== HERO: FORWARD DAYS + VERDICT ===================== -->
-  <div class="hero" id="forward-hero">
+  <section class="hero" id="forward-hero">
     <div class="hero-top">
       <div class="hero-block">
-        <div class="hero-cap"><span class="pill pill-forward">forward</span> &nbsp;Forward paper days since freeze</div>
+        <div class="hero-cap"><span class="pill pill-forward">forward</span>Forward paper days since freeze</div>
         <div class="hero-number" id="f-days">—<span class="unit">days</span></div>
+        <div class="meter" aria-hidden="true"><span id="f-meter"></span></div>
+        <div class="meter-cap" id="f-meter-cap">30 fully observed days open the verdict gate</div>
         <div class="hero-sub" id="f-days-sub">Loading forward record…</div>
       </div>
       <div class="hero-block">
@@ -148,23 +182,23 @@
     </div>
     <div class="integrity" id="f-integrity">—</div>
   <!-- ===== EXPERIMENT STATE + IDENTITY: from the evidence document ===== -->
-  <div class="integrity" id="f-state" style="margin-top:8px;">—</div>
+  <div class="integrity" id="f-state">—</div>
   <!-- ===== TAPE LIVENESS: is the prospective record still advancing? ===== -->
-  <div class="integrity stall-note" id="f-liveness" style="margin-top:8px;" hidden></div>
-  </div>
+  <div class="integrity stall-note" id="f-liveness" hidden></div>
+  </section>
 
   <div class="quiet-note" id="quiet-note" hidden>
     <b>Why this page is showing so little.</b> <span id="quiet-note-text"></span>
   </div>
 
   <!-- ===== EVIDENCE TIMELINE: the full experiment lifecycle ===== -->
-  <div class="panel" id="timeline-panel" style="margin-top:14px;">
-    <h2>Evidence timeline — research → candidate search → walk-forward → canonical → freeze → forward → verdict</h2>
+  <section class="panel" id="timeline-panel">
+    <h2>Evidence timeline</h2>
     <p class="note" id="timeline-note">Loading from the evidence document…</p>
     <table id="timeline-table">
       <tr><th>Stage</th><th>Date</th><th>Status</th><th>Evidence</th><th>Methodology</th></tr>
     </table>
-  </div>
+  </section>
 
   <!-- Revealed only when forward evidence is thick enough to read. -->
   <div id="forward-detail" hidden>
@@ -184,11 +218,11 @@
     </div>
   </div>
 
-  <div class="panel" id="forward-curve-panel" hidden style="margin-top:18px;">
+  <section class="panel" id="forward-curve-panel" hidden>
     <h2>Forward equity curve — growth of $1 since the freeze</h2>
     <p class="note" id="f-curve-note">Loading…</p>
     <svg id="f-chart" viewBox="0 0 900 220" preserveAspectRatio="none" role="img" aria-label="Forward equity curve: no forward days plotted yet." data-desc="Forward equity curve"></svg>
-  </div>
+  </section>
 
   <!-- ===================== RESEARCH: NOT FORWARD EVIDENCE ===================== -->
   <div class="divider">
@@ -278,10 +312,10 @@ function drawCurve(svgId, points, stroke) {
   let d = points.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
   const baseline = y(1).toFixed(1);
   svg.innerHTML =
-    '<line x1="'+padL+'" y1="'+baseline+'" x2="'+(W-padL)+'" y2="'+baseline+'" stroke="#30363d" stroke-dasharray="4 4"/>' +
-    '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="2"/>' +
-    '<text x="'+padL+'" y="'+(H-6)+'" fill="#8b949e" font-size="11">'+points[0].t+'</text>' +
-    '<text x="'+(W-padL)+'" y="'+(H-6)+'" fill="#8b949e" font-size="11" text-anchor="end">'+points[points.length-1].t+'</text>';
+    '<line x1="'+padL+'" y1="'+baseline+'" x2="'+(W-padL)+'" y2="'+baseline+'" stroke="#2a3542" stroke-dasharray="4 4"/>' +
+    '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<text x="'+padL+'" y="'+(H-6)+'" fill="#93a1b1" font-size="11">'+points[0].t+'</text>' +
+    '<text x="'+(W-padL)+'" y="'+(H-6)+'" fill="#93a1b1" font-size="11" text-anchor="end">'+points[points.length-1].t+'</text>';
 }
 
 function assess(f, v) {
@@ -438,7 +472,7 @@ function renderLiveness(f) {
   // reported success, so a stopped tape is stated here rather than inferred
   // from a day count that has quietly stopped moving.
   const el = $("f-liveness");
-  // Named `fresh` rather than after the forbidden fourth evidence label: the
+  // Named \`fresh\` rather than after the forbidden fourth evidence label: the
   // page bans that bare word, and a substring collision should not force it.
   const fresh = f && f.liveness;
   if (!fresh || !fresh.available) { el.hidden = true; return; }
@@ -494,6 +528,11 @@ function renderForward(f, v) {
   const thin = f && f.started ? ((f.days_partial | 0) + (f.days_dark | 0)) : 0;
   const closed = f && f.started ? (f.days_closed | 0) : 0;
   $("f-days").innerHTML = n + '<span class="unit">days</span>';
+  const toGate = Math.max(0, Math.min(100, Math.round((n / 30) * 100)));
+  $("f-meter").style.width = toGate + "%";
+  $("f-meter-cap").textContent = n >= 30
+    ? n + " of 30 days — the verdict gate is cleared"
+    : n + " of 30 days — the verdict gate needs fully observed days";
   let sub = (f && f.started)
     ? "forward paper days fully observed \u00b7 frozen " + (f.frozen_date || "\u2014") +
       " \u00b7 " + f.first_day + " \u2192 " + f.last_day
@@ -531,7 +570,7 @@ function renderForward(f, v) {
     $("f-integrity").textContent = "No freeze manifest has been committed, so there is no seal to verify yet.";
   }
   if (f && f.started) {
-    // null is "not measured", not "zero". `null >= 0` is true in JS and
+    // null is "not measured", not "zero". \`null >= 0\` is true in JS and
     // pct(null) is 0.00, so passing it through would print a reassuring green
     // +0.00% on a page where nothing was ever observed — a dead feed reading
     // as a flat market. Withhold the number instead.
@@ -554,7 +593,7 @@ function renderForward(f, v) {
       ? plotted + " fully-observed days plotted (" + f.first_day + " \u2192 " + f.last_day + ")"
       : "No day has been fully observed yet, so there is no forward curve to plot. " +
         (f.n_days_recorded | 0) + " scheduled days were recorded, none of them complete.";
-    drawCurve("f-chart", f.curve, "#d29922");
+    drawCurve("f-chart", f.curve, "#e9b44c");
   }
 }
 
@@ -582,7 +621,7 @@ function renderResearch(r) {
   $("m-exp").textContent = (r.oos.exposure * 100).toFixed(0) + "% invested";
   $("m-gen").textContent = r.generated_at.replace("T", " ").slice(0, 19);
   $("curve-note").textContent = "Pre-freeze research run: strategy re-picked yearly on prior data only. " + r.folds.length + " folds.";
-  drawCurve("chart", r.curve, "#58a6ff");
+  drawCurve("chart", r.curve, "#86a9d6");
 }
 
 async function load() {
