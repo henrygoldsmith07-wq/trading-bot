@@ -104,19 +104,31 @@ class TestLegacyFutureIntent:
 class TestCommittedForwardTape:
     """The real committed log must be detected, preserved, and quarantined."""
 
+    @staticmethod
+    def _legacy():
+        """The superseded v1 rows only (dated on or before the freeze).
+
+        The committed tape also carries the current experiment's own forward
+        rows — stamped and healthy. The corruption under test is v1 history's,
+        so these checks scope to history rather than pinning the whole file.
+        """
+        manifest = json.loads(open("freeze.json", encoding="utf-8").read())
+        cutoff = manifest["frozen_at_date"]
+        return [e for e in load_log("forward_log.jsonl") if str(e.get("date", "")) <= cutoff]
+
     def test_committed_log_contains_the_known_corruption(self):
-        audit = audit_log_lifecycle(load_log("forward_log.jsonl"))
+        audit = audit_log_lifecycle(self._legacy())
         assert audit["n_orders"] > 0
         assert audit["n_orders_flagged"] == audit["n_orders"]
         assert REASON_FUTURE in audit["flagged_by_reason"]
 
     def test_committed_log_is_not_mutated_by_auditing(self):
         before = open("forward_log.jsonl", "rb").read()
-        audit_log_lifecycle(load_log("forward_log.jsonl"))
+        audit_log_lifecycle(self._legacy())
         assert open("forward_log.jsonl", "rb").read() == before
 
     def test_corrupted_orders_are_excluded_from_slippage_stats(self):
-        stats = slippage_stats(load_log("forward_log.jsonl"))
+        stats = slippage_stats(self._legacy())
         # every order in the tape is untrustworthy, so none may inform slippage
         assert stats["count"] == 0
         assert stats["mean_abs_bps"] is None
@@ -124,7 +136,7 @@ class TestCommittedForwardTape:
         assert REASON_FUTURE in stats["lifecycle_problems"]
 
     def test_no_order_in_the_committed_tape_is_trustworthy(self):
-        assert audit_log_lifecycle(load_log("forward_log.jsonl"))["n_orders_trusted"] == 0
+        assert audit_log_lifecycle(self._legacy())["n_orders_trusted"] == 0
 
     def test_mixed_tape_counts_only_the_trustworthy_orders(self):
         entries = [{
