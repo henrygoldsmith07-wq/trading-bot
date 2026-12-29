@@ -486,6 +486,18 @@ def test_merge_goes_through_the_tested_module_not_a_heredoc(workflow: dict) -> N
     assert "<<" not in merge["run"], "evidence merging must not be inline shell heredoc"
 
 
+def test_merge_step_regenerates_the_readme_block(workflow: dict) -> None:
+    """A new forward day changes the evidence document the README headline
+    block renders from, so the merge step must regenerate it in the same
+    commit or the quality gate goes red on the next push. Best-effort: the
+    day is still committed if rendering fails."""
+    merge = _step(workflow, "Merge staged evidence into main and push")
+    run = merge["run"]
+    assert "derive_canonical_readme.py" in run
+    assert "README.md" in run
+    assert "|| echo" in run, "README rendering must not block the evidence commit"
+
+
 def test_merge_retries_onto_a_moving_main(workflow: dict) -> None:
     merge = _step(workflow, "Merge staged evidence into main and push")
     assert "for attempt in" in merge["run"]

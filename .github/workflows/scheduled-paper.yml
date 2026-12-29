@@ -277,7 +277,12 @@ jobs:
             git fetch -q origin "$BRANCH"
             git checkout -B "$BRANCH" "origin/$BRANCH"
             python -m bot forward-evidence merge --staging "$STAGING" --repo .
-            git add -- forward_log.jsonl universe_log.jsonl
+            # A new forward day changes the evidence document the README headline block
+            # renders from. Regenerate it in the same commit or the quality gate goes red
+            # on the next push (derive --check fails on a drifted README). Best-effort: the
+            # computed day is still committed even if rendering fails.
+            python scripts/derive_canonical_readme.py || echo "::warning::README canonical block not regenerated"
+            git add -- forward_log.jsonl universe_log.jsonl README.md
             if [ -f cost_observations.jsonl ]; then git add -- cost_observations.jsonl; fi
             if git diff --cached --quiet; then
               echo "no new evidence to commit (already present on $BRANCH)"
