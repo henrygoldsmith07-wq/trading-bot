@@ -59,13 +59,13 @@ Everything below this line is rendered from the evidence document (`python -m bo
 
 - **What is being tested?** `banded_rm` — inverse-vol weighting + cross-sectional momentum tilt + crisis de-risk + 5% rebalance band + volatility overlay.
 - **Current valid freeze?** yes
-- **Current forward days?** 0 clean day(s) (recorded 0, excluded 11 from other experiments).
+- **Current forward days?** 1 clean day(s) (recorded 2, excluded 11 from other experiments).
 - **Beats the benchmark?** no — primary rule [banded_rm] OOS CAGR TRAILS S&P 500 (11.7% vs 14.9%); Sharpe beats (0.74 vs 0.74); max drawdown better (-9.8% vs -25.4%).
-- **Biggest caveat?** only 0 clean forward day(s) — everything above is historical research produced under selection, and selection flatters.
+- **Biggest caveat?** only 1 clean forward day(s) — everything above is historical research produced under selection, and selection flatters.
 
 **Canonical rule under evaluation: `banded_rm`** — inverse-vol weighting + cross-sectional momentum tilt + crisis de-risk + 5% rebalance band + volatility overlay. This is the strategy the freeze executes and the forward log grades.
 
-**Experiment state: `FORWARD_PRELIMINARY`** — 0 clean forward day(s) from the current experiment; below the 30-day threshold, this is a sanity check, not validation.
+**Experiment state: `FORWARD_PRELIMINARY`** — 1 clean forward day(s) from the current experiment; below the 30-day threshold, this is a sanity check, not validation.
 
 | Metric | PRIMARY `banded_rm` | S&P 500 |
 |---|---|---|
@@ -77,7 +77,7 @@ Everything below this line is rendered from the evidence document (`python -m bo
 
 Out-of-sample window: 2020-08-16 → 2026-08-14 (6 yearly folds, point-in-time denominators).
 
-**Current forward evidence: 0 clean day(s).** 0 clean forward day(s) is below the 30-day threshold; this is a sanity check, not validation
+**Current forward evidence: 1 clean day(s).** 1 clean forward day(s) is below the 30-day threshold; this is a sanity check, not validation
 
 > The comparator columns below are context only. They are not the frozen strategy and are never the claim.
 
@@ -107,7 +107,7 @@ Statistical standing: PSR 0.999 — DSR n/a (effective trials 85 via max_of_reco
 | + tilt + crisis, banded 5% rebalance | 11.7% | 0.74 | -9.8% | -1.2% | 1.19 | 0.999 | n/a | — |
 | fully-fixed: RiskEnsemble everywhere, banded, all overlays | 5.2% | 0.36 | -8.1% | -0.8% | 0.65 | 0.976 | n/a | — |
 
-*Provenance: rendered from the `canonical-v2` evidence document (evidence fingerprint `b54ae18d31db`, experiment `9266604eaa36`, commit `ab8aea1c95a3d4baaed7029925dbf88f62714cb0`, code sha `70cfa12e0a74…`, strategy defs `4cfdf950c0c0…`, portfolio rules `3d1a4f560ade…`, universe `f550645ddd97…`). Reproduce with `python -m bot reproduce canonical-v2` and verify with `python -m bot verify-evidence`.*
+*Provenance: rendered from the `canonical-v2` evidence document (evidence fingerprint `7ecda4f60c0d`, experiment `1b20159a613d`, commit `ab8aea1c95a3d4baaed7029925dbf88f62714cb0`, code sha `70cfa12e0a74…`, strategy defs `4cfdf950c0c0…`, portfolio rules `3d1a4f560ade…`, universe `f550645ddd97…`). Reproduce with `python -m bot reproduce canonical-v2` and verify with `python -m bot verify-evidence`.*
 
 <!-- CANONICAL:END -->
 
