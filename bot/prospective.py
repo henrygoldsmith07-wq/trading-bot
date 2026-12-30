@@ -1084,13 +1084,14 @@ def run_step(
             signal_ts = datetime.fromtimestamp(
                 completed[-1]["open_time"] / 1000 + 86_399.0, tz=UTC
             ).isoformat()
+            intent_ts = datetime.fromtimestamp(
+                today_candle["open_time"] / 1000, tz=UTC
+            ).isoformat()  # the session bar actually executed at
             orders.append({
                 "symbol": sym,
                 "side": "BUY" if w_eff > prev_w else "SELL",
                 "signal_generated_ts": signal_ts,
-                "intent_ts": (datetime.fromtimestamp(
-                    completed[-1]["open_time"] / 1000 + 86_400.0, tz=UTC
-                )).isoformat(),  # next daily open after the signal close
+                "intent_ts": intent_ts,
                 "submitted_ts": now.isoformat(),
                 "fill_ts": now.isoformat(),
                 "fill_price": exec_price,
