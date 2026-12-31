@@ -330,6 +330,30 @@ def test_order_lifecycle_timestamps_are_chronological(tmp_path):
         assert signal < intent <= submitted <= filled
 
 
+def test_intent_ts_is_the_session_open_across_a_market_gap(tmp_path):
+    from bot.lifecycle import lifecycle_problems
+
+    strat = {"AAA": TrendVol(10, 5, 0.5), "BBB": TrendVol(10, 5, 0.5)}
+    manifest, _ = _mk_freeze(tmp_path, strat)
+    rising = _mk_rising(400)
+    feed = rising[:-3] + [rising[-1]]  # previous bar is three days before the session bar
+    res = run_step(
+        manifest,
+        _fetcher({"AAA": feed, "BBB": feed}),
+        now=RUN_NOW,
+        log_path=tmp_path / "log.jsonl",
+    )
+    orders = res["entry"]["orders"]
+    assert orders, "a first-day rebalance should produce simulated orders"
+    session_open = datetime.fromtimestamp(feed[-1]["open_time"] / 1000, tz=UTC)
+    for order in orders:
+        intent = datetime.fromisoformat(order["intent_ts"])
+        signal = datetime.fromisoformat(order["signal_generated_ts"])
+        assert intent == session_open
+        assert (intent - signal).total_seconds() > 86_400
+        assert lifecycle_problems(order, res["entry"]["date"]) == []
+
+
 def test_explicit_session_date_survives_runner_crossing_midnight(tmp_path):
     strat = {"AAA": TrendVol(10, 5, 0.5), "BBB": TrendVol(10, 5, 0.5)}
     manifest, _ = _mk_freeze(tmp_path, strat)

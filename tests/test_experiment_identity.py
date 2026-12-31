@@ -159,14 +159,24 @@ def test_committed_freeze_is_the_v2_exact_wealth_experiment() -> None:
 
 
 def test_committed_v1_tape_carries_no_experiment_stamp() -> None:
-    """v1 evidence stays exactly as recorded. It is history, not v2 evidence."""
-    stamped = 0
-    rows = 0
+    """v1 evidence stays exactly as recorded. It is history, not v2 evidence.
+
+    Rows dated after the v2 freeze are the current experiment's own forward
+    evidence and do carry its stamp; the pre-freeze rows are history and must
+    never be rewritten to carry one. Asserting zero stamps across the WHOLE
+    tape broke the moment the scheduled run landed its first v2 day.
+    """
+    manifest = json.loads((ROOT / "freeze.json").read_text(encoding="utf-8"))
+    frozen = manifest["frozen_at_date"]
+    legacy = 0
+    stamped_legacy = 0
     for line in (ROOT / "forward_log.jsonl").read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        rows += 1
-        if "experiment" in json.loads(line):
-            stamped += 1
-    assert rows > 0
-    assert stamped == 0, "the committed v1 tape must not be rewritten to carry a v2 stamp"
+        row = json.loads(line)
+        if str(row.get("date", "")) <= frozen:
+            legacy += 1
+            if "experiment" in row:
+                stamped_legacy += 1
+    assert legacy > 0
+    assert stamped_legacy == 0, "the committed v1 tape must not be rewritten to carry a v2 stamp"
